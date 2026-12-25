@@ -2,7 +2,7 @@
 window.G3=(()=>{
 const S=.125,CX=720,CY=930,X=x=>(x-CX)*S,Z=y=>(y-CY)*S;
 let edges={},edgeM={},T,rd,scene,cam,ctl,sun,sky,hemi,wrap,o,ribbons={},pills={},boxes=[],on=true,W=0,H=0,mv,smp,acc,quad,qScene,qCam,addM,outM,n=0,N=64,moving=true,last=0,raf=0,slow=0,manual=false;
-let seed=7;const R=()=>{seed=(seed*16807)%2147483647;return seed/2147483647},rr=(a,b)=>a+(b-a)*R();
+let lite=false,gone=false;let seed=7;const R=()=>{seed=(seed*16807)%2147483647;return seed/2147483647},rr=(a,b)=>a+(b-a)*R();
 const SITE=[[37,45],[990,110],[1070,215],[1180,357],[1400,645],[1313,1162],[1330,1822],[716,1780],[108,1790],[80,1603],[88,1450],[112,1225],[158,1165],[120,1055],[95,905],[50,720],[50,620],[50,450],[50,200]];
 const EAST=[[1070,215],[1042,228],[1097,298],[1190,415],[1257,505],[1257,547],[1303,550],[1300,625],[1362,628],[1335,866],[1318,930],[1278,1155],[1265,1190],[1285,1222],[1290,1448],[1253,1450],[1250,1513],[1292,1517],[1305,1820],[1330,1822],[1313,1162],[1400,645],[1180,357]];
 const inside=(p,x,y)=>{let c=false;for(let i=0,j=p.length-1;i<p.length;j=i++){const[a,b]=p[i],[d,e]=p[j];if(b>y!==e>y&&x<(d-a)*(y-b)/(e-b)+a)c=!c}return c};
@@ -167,7 +167,7 @@ vPlan=(modelMatrix*pw).xz;
 #endif`}
 function scopeInit(){scopeCv=cv(1440,1860);const t=new T.CanvasTexture(scopeCv);t.generateMipmaps=false;t.minFilter=T.LinearFilter;scopeU={scopeT:{value:t},scopeA:{value:0}};const seen=new Set;scene.traverse(x=>{const m=x.material;if(!m||seen.has(m))return;seen.add(m);const old=m.onBeforeCompile,leaf=m.side===T.DoubleSide;m.customProgramCacheKey=()=>leaf?'leaf':'std';m.onBeforeCompile=(s,r)=>{old?.call(m,s,r);Object.assign(s.uniforms,scopeU)}})}
 function light(){
-  sun=new T.DirectionalLight('#ffe9c8',3.7);sky=new T.DirectionalLight('#cfe0f6',0);const sz=innerWidth<900?2048:4096;
+  sun=new T.DirectionalLight('#ffe9c8',3.7);sky=new T.DirectionalLight('#cfe0f6',0);const sz=innerWidth<900||lite?2048:4096;
   for(const l of[sun,sky]){l.castShadow=true;l.shadow.mapSize.set(l===sun?sz:2048,l===sun?sz:2048);const c=l.shadow.camera;c.left=c.bottom=-150;c.right=c.top=150;c.near=1;c.far=700;l.shadow.bias=-.0004;l.shadow.normalBias=.06;scene.add(l,l.target)}
   hemi=new T.HemisphereLight('#cfe0f6','#7d7a58',.95);scene.add(hemi);aim()}
 const SUN=[-.72,.6,.36];
@@ -186,10 +186,10 @@ function show(){outM.uniforms.m.value=mv.texture;outM.uniforms.t.value=acc.textu
 function fast(){if(n||shadowDirty){aim();shadowDirty=false}n=0;cam.clearViewOffset();rd.setRenderTarget(mv);rd.render(scene,cam);show();place()}
 let shadowDirty=true;
 function sample(){n++;aim(n);cam.setViewOffset(W,H,halton(n,2)-.5,halton(n,3)-.5,W,H);rd.setRenderTarget(smp);rd.render(scene,cam);addM.uniforms.t.value=smp.texture;addM.uniforms.a.value=1/n;pass(addM,acc)}
-function loop(t){raf=0;if(!on||manual)return;const live=ctl.update();if(live)moving=true;
+function loop(t){raf=0;if(!on||manual||gone)return;const live=ctl.update();if(live)moving=true;
   if(moving){moving=false;last=t;fast()}else if(t-last>160&&n<N){const a=performance.now();sample();rd.getContext().flush();show();slow=slow*.8+(performance.now()-a)*.2}
   if(moving||n<N)raf=requestAnimationFrame(loop)}
-const kick=()=>{moving=true;if(!raf&&on&&!manual)raf=requestAnimationFrame(loop)};
+const kick=()=>{moving=true;if(!raf&&on&&!manual&&!gone)raf=requestAnimationFrame(loop)};
 function place(){const v=new T.Vector3();cam.updateMatrixWorld();for(const[u,x,z]of boxes){v.set(x,6.8,z).project(cam);const p=pills[u];p.style.transform=`translate(-50%,-50%) translate(${((v.x+1)/2*W).toFixed(1)}px,${((1-v.y)/2*H).toFixed(1)}px)`;p.style.visibility=v.z<1&&Math.abs(v.x)<1.05&&Math.abs(v.y)<1.1?'':'hidden'}
   const d=cam.position.distanceTo(ctl.target),px=H/(2*d*Math.tan(cam.fov*Math.PI/360))*9;wrap.style.setProperty('--ps',Math.max(9,Math.min(17,px*.31)).toFixed(1)+'px')}
 function home(){const a=W/H,v=new T.Vector3();ctl.target.set(a<1?-22:0,0,a<1?-40:4);
@@ -197,12 +197,14 @@ function home(){const a=W/H,v=new T.Vector3();ctl.target.set(a<1?-22:0,0,a<1?-40
   if(a<1)at(165);else for(let d=170;d<330;d+=6){at(d);let x0=9,x1=-9,y0=9,y1=-9;for(const[,x,z]of boxes){v.set(x,4,z).project(cam);x0=Math.min(x0,v.x);x1=Math.max(x1,v.x);y0=Math.min(y0,v.y);y1=Math.max(y1,v.y)}
     ctl.target.z-=(y1+y0)/2*d*.33;ctl.target.x+=(x0+x1)/2*d*.2;if(x1-x0<1.84&&y1-y0<1.8){at(d);break}}
   ctl.update();kick()}
-function size(){const w=wrap.clientWidth,h=wrap.clientHeight;if(!w||!h||w===W&&h===H)return;const first=!W;W=w;H=h;const r=Math.min(devicePixelRatio||1,w<700?1.75:2);rd.setPixelRatio(r);rd.setSize(w,h);cam.aspect=w/h;cam.updateProjectionMatrix();[mv,smp,acc].forEach(x=>x?.dispose());const O={stencilBuffer:true,type:T.HalfFloatType,encoding:T.LinearEncoding};mv=new T.WebGLRenderTarget(w*r,h*r,{...O,samples:4});smp=new T.WebGLRenderTarget(w*r,h*r,O);acc=new T.WebGLRenderTarget(w*r,h*r,{...O,depthBuffer:false});if(first)home();shadowDirty=true;kick()}
+// true when nothing was drawn, as happens on some faulty graphics drivers
+function blank(){show();const g=rd.getContext(),p=new Uint8Array(4),w=g.drawingBufferWidth,h=g.drawingBufferHeight;for(const[x,y]of[[.5,.5],[.3,.4],[.7,.6],[.5,.2]]){g.readPixels(w*x|0,h*y|0,1,1,g.RGBA,g.UNSIGNED_BYTE,p);if(p[0]+p[1]+p[2]>12)return false}return W>0}
+function size(){if(gone)return;const w=wrap.clientWidth,h=wrap.clientHeight;if(!w||!h||w===W&&h===H)return;const first=!W;W=w;H=h;const r=Math.min(devicePixelRatio||1,lite?1:w<700?1.75:2);rd.setPixelRatio(r);rd.setSize(w,h);cam.aspect=w/h;cam.updateProjectionMatrix();[mv,smp,acc].forEach(x=>x?.dispose());const O={stencilBuffer:true,type:T.HalfFloatType,encoding:T.LinearEncoding};mv=new T.WebGLRenderTarget(w*r,h*r,{...O,samples:4});smp=new T.WebGLRenderTarget(w*r,h*r,O);acc=new T.WebGLRenderTarget(w*r,h*r,{...O,depthBuffer:false});if(first)home();shadowDirty=true;kick()}
 function pick(e){const b=rd.domElement.getBoundingClientRect(),rc=new T.Raycaster();rc.setFromCamera(new T.Vector2((e.clientX-b.left)/b.width*2-1,1-(e.clientY-b.top)/b.height*2),cam);const{origin:O,direction:D}=rc.ray;let best=1e9,hit=null;
   for(const[u,x,z,r,w,d]of boxes){const c=Math.cos(r),s=Math.sin(r),px=O.x-x,pz=O.z-z,a=[px*c-pz*s,O.y,px*s+pz*c],q=[D.x*c-D.z*s,D.y,D.x*s+D.z*c],lo=[-w,0,-d],hi=[w,7.6,d];let t0=0,t1=1e9;for(let i=0;i<3;i++){let m=(lo[i]-a[i])/q[i],M=(hi[i]-a[i])/q[i];if(m>M)[m,M]=[M,m];t0=Math.max(t0,m);t1=Math.min(t1,M)}if(t0<t1&&t0<best){best=t0;hit=u}}
   if(hit)return hit;const t=-O.y/D.y;if(t<0)return null;const x=(O.x+D.x*t)/S+CX,y=(O.z+D.z*t)/S+CY;return Object.keys(o.geo).find(u=>inside(o.geo[u],x,y))||null}
 return{
-  async init(opt){o=opt;T=window.THREE;T.ColorManagement.legacyMode=false;wrap=opt.el;const c=document.createElement('canvas');const gl=c.getContext('webgl2',{antialias:false,preserveDrawingBuffer:false,powerPreference:'high-performance'});if(!gl)throw Error('no webgl2');
+  async init(opt){o=opt;T=window.THREE;T.ColorManagement.legacyMode=false;wrap=opt.el;const c=document.createElement('canvas');let gl=null;for(const p of['high-performance','default','low-power'])if(gl=c.getContext('webgl2',{antialias:false,preserveDrawingBuffer:false,powerPreference:p}))break;if(!gl)throw Error('no webgl2');lite=!!opt.lite;
     rd=new T.WebGLRenderer({canvas:c,context:gl});rd.outputEncoding=T.LinearEncoding;rd.shadowMap.enabled=true;rd.shadowMap.type=T.PCFSoftShadowMap;rd.shadowMap.autoUpdate=false;gl.getExtension('EXT_color_buffer_float');
     scene=new T.Scene();cam=new T.PerspectiveCamera(36,1,6,1200);RB=new T.MeshBasicMaterial({color:'#ffb400',fog:false});RB.color.multiplyScalar(1.7);
     wrap.prepend(c);ctl=new T.OrbitControls(cam,wrap);Object.assign(ctl,{enableDamping:true,dampingFactor:.12,maxPolarAngle:1.38,minDistance:22,maxDistance:360,screenSpacePanning:false,zoomSpeed:.8});ctl.mouseButtons={LEFT:T.MOUSE.ROTATE,MIDDLE:T.MOUSE.DOLLY,RIGHT:T.MOUSE.PAN};ctl.addEventListener('change',()=>{const t=ctl.target,l=Math.hypot(t.x,t.z);if(l>140){t.x*=140/l;t.z*=140/l}t.y=0;kick()});
@@ -210,8 +212,10 @@ return{
     for(const u of Object.keys(o.units).sort()){const b=document.createElement('button');b.type='button';b.className='pill';b.dataset.u=u;b.onclick=e=>{if(!e.detail)o.onTap(u)};wrap.append(b);pills[u]=b}
     // drags may begin on a label, so taps are resolved here for labels and houses alike
     let sx=-99,sy,du;wrap.addEventListener('pointerdown',e=>{if(!e.isPrimary){sx=-99;return}sx=e.clientX;sy=e.clientY;du=e.target.dataset?.u});wrap.addEventListener('pointerup',e=>{if(e.button===0&&e.isPrimary&&Math.hypot(e.clientX-sx,e.clientY-sy)<6){const u=du||pick(e);if(u)o.onTap(u)}});c.addEventListener('pointermove',e=>{if(!e.buttons&&e.pointerType==='mouse')c.style.cursor=pick(e)?'pointer':'grab'});
-    c.addEventListener('webglcontextlost',e=>{e.preventDefault();o.onLost?.()});
-    if(innerWidth<900)N=36;size();new ResizeObserver(size).observe(wrap)},
+    c.addEventListener('webglcontextlost',e=>{e.preventDefault();gone=true;cancelAnimationFrame(raf);raf=0;o.onLost?.()});
+    // the graphics card came back: rebuild what lived only on it, at a lighter setting
+    c.addEventListener('webglcontextrestored',()=>setTimeout(()=>{try{gone=false;lite=true;N=24;env();scopeU.scopeT.value.needsUpdate=true;mv=smp=acc=null;H=0;size();fast();if(blank())throw Error('blank');o.onBack?.()}catch(e){console.warn(e);gone=true}},300));
+    if(innerWidth<900)N=36;if(lite)N=24;size();fast();if(gl.isContextLost()||blank())throw Error('blank picture');new ResizeObserver(size).observe(wrap)},
   labels(fn){for(const u in pills){const p=pills[u],l=fn(u);p.innerHTML='';const em=document.createElement('em');em.textContent=u;p.append(em);if(l.n){const i=document.createElement('i');i.textContent=l.n;em.append(i)}if(l.tag){const s=document.createElement('s');s.textContent=l.tag;const tl=l.tag.replace(/[\u0e31\u0e34-\u0e3a\u0e47-\u0e4e]/g,'').length;if(tl>6)s.style.fontSize=Math.max(.6,.94*7/(tl+1.5)).toFixed(2)+'em';s.style.background=l.color;p.append(s)}p.classList.toggle('off',!!l.dim);p.classList.toggle('sel',!!l.on);p.setAttribute('aria-label',l.aria);p.title=l.title;const r=ribbons[u];if(r.visible!==!!l.on){r.visible=!!l.on;kick()}}},
   // cols: plot -> marking colour ('' = in scope, unmarked); grey: grey out every plot not listed
   scope(cols,grey){const k=JSON.stringify([cols,grey]);if(k===scopeKey)return;scopeKey=k;scopeU.scopeA.value=grey?1:0;const list=Object.keys(cols);for(const u in edges){const c=cols[u],e=edges[u];e.visible=!!c;if(c)e.material=edgeM[c]??=new T.MeshBasicMaterial({color:new T.Color(c).multiplyScalar(1.5),fog:false})}{const x=scopeCv.getContext('2d');x.fillStyle='#000';x.fillRect(0,0,1440,1860);x.lineWidth=7;x.lineJoin='round';for(const u of list){x.fillStyle=x.strokeStyle=cols[u]||'#fff';x.beginPath();o.geo[u].forEach(([a,b],i)=>i?x.lineTo(a,b):x.moveTo(a,b));x.closePath();x.fill();x.stroke()}scopeU.scopeT.value.needsUpdate=true}kick()},
@@ -219,4 +223,6 @@ return{
   zoom(f){cam.position.sub(ctl.target).multiplyScalar(f).clampLength(22,360).add(ctl.target);kick()},home,visible(v){on=v;if(v){size();kick()}},
   shot(){return new Promise(r=>{show();const s=rd.domElement,c=cv(s.width,s.height),x=c.getContext('2d'),k=s.width/W,b=wrap.getBoundingClientRect();x.drawImage(s,0,0);x.scale(k,k);x.textAlign='center';x.textBaseline='middle';
     for(const u in pills)for(const p of pills[u].children){if(pills[u].style.visibility)continue;const q=p.getBoundingClientRect(),g=getComputedStyle(p),l=q.left-b.left,t=q.top-b.top;if(p.tagName==='S'){x.fillStyle='#fff';x.beginPath();x.roundRect?x.roundRect(l-1.5,t-1.5,q.width+3,q.height+3,20):x.rect(l,t,q.width,q.height);x.fill()}x.fillStyle=g.backgroundColor;x.beginPath();x.roundRect?x.roundRect(l,t,q.width,q.height,p.tagName==='S'?20:4):x.rect(l,t,q.width,q.height);x.fill();x.fillStyle=g.color;x.font='600 '+g.fontSize+' '+g.fontFamily;x.fillText([...p.childNodes].map(e=>e.textContent).join(' '),l+q.width/2,t+q.height/2+.5)}c.toBlob(r,'image/png')})},
-  still(k,p,t){manual=true;if(p){cam.position.set(...p);ctl.target.set(...t);cam.lookAt(ctl.target);cam.updateMatrixWorld()}fast();for(let i=0;i<k;i++)sample();show();place();return rd.domElement.toDataURL('image/jpeg',.95)},info:()=>({calls:rd.info.render,W,H,n})}})();
+  still(k,p,t){manual=true;if(p){cam.position.set(...p);ctl.target.set(...t);cam.lookAt(ctl.target);cam.updateMatrixWorld()}fast();for(let i=0;i<k;i++)sample();show();place();return rd.domElement.toDataURL('image/jpeg',.95)},info:()=>({calls:rd.info.render,W,H,n}),
+  // where every plot and label falls in the current picture, as fractions of it (used for the ready-made picture)
+  proj(){const v=new T.Vector3(),r=x=>Math.round(x*1e5)/1e5,f=(x,y,z)=>{v.set(x,y,z).project(cam);return[r((v.x+1)/2),r((1-v.y)/2)]},p={},g={};cam.updateMatrixWorld();for(const[u,x,z]of boxes)p[u]=f(x,6.8,z);for(const u in o.geo)g[u]=o.geo[u].map(([a,b])=>f(X(a),.1,Z(b)));return{p,g}}}})();
